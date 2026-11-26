@@ -1,160 +1,67 @@
-> **Note:** The team is now building **[char](https://char.com)**. The **anarlog** community application remains open-source, MIT-licensed, and maintained as the local-first meeting notetaker in this repo. Source-visible enterprise components are commercially licensed.
+# anarlog-npu
 
-<div align="center">
+> Fully local, Granola-style meeting notes on an Intel Core Ultra laptop. No bot in the call, no cloud in the loop.
 
-<img width="110" src="apps/desktop/src-tauri/icons/stable/128x128@2x.png" alt="anarlog icon" />
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows%2011-blue)]()
+[![Status](https://img.shields.io/badge/status-design%20%2B%20early%20dev-orange)]()
+[![Upstream](https://img.shields.io/badge/forked%20from-fastrepl%2Fanarlog-lightgrey)](https://github.com/fastrepl/anarlog)
 
-<h1>anarlog</h1>
+This fork of [anarlog](https://github.com/fastrepl/anarlog) (the open-source, MIT-licensed Granola alternative) has one goal: run the **entire** meeting-notes pipeline on a single Windows laptop, using the Intel NPU for speech-to-text and a small open-weight LLM for summaries. Nothing leaves the machine.
 
-<p>
-    <b>The privacy-first AI meeting notepad.</b>
-    <br />
-    Open source, local-first, and yours to fork. Granola, rearranged.
-  </p>
+Target hardware: Lenovo Yoga Slim 7 Ultra 14IPH11, Intel Core Ultra 7 355 (Panther Lake), 32 GB RAM, Windows 11.
 
-<p>
-    <a href="https://anarlog.so">Website</a>
-    &nbsp;•&nbsp;
-    <a href="https://docs.anarlog.so">Docs</a>
-    &nbsp;•&nbsp;
-    <a href="https://anarlog.so/download">Download</a>
-    &nbsp;•&nbsp;
-    <a href="https://anarlog.so/discord">Discord</a>
-    &nbsp;•&nbsp;
-    <a href="https://www.reddit.com/r/anarlog/">r/anarlog</a>
-    &nbsp;•&nbsp;
-    <a href="https://x.com/anarlogapp">@anarlogapp</a>
-  </p>
+## Why
 
-<p>
-    <a href="https://github.com/fastrepl/anarlog/stargazers"><img src="https://img.shields.io/github/stars/fastrepl/anarlog?style=flat&color=ffe09d" alt="GitHub stars" /></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-black" alt="MIT license" /></a>
-    <a href="https://anarlog.so/discord"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Discord" /></a>
-    <a href="https://deepwiki.com/fastrepl/anarlog"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki" /></a>
-  </p>
+Granola's magic is the experience: it listens without a bot, shows the transcript live, and turns your rough notes into a clean summary. anarlog already delivers that experience and stores everything locally, but its built-in on-device transcription models are Apple-only. This fork closes the Windows gap by plugging in two things that already exist:
 
-<img width="100%" src="apps/web/public/og.jpg" alt="anarlog" />
+- **[nemotron-3.5-asr-streaming-0.6b-intel-npu](https://huggingface.co/Nassau-1/nemotron-3.5-asr-streaming-0.6b-intel-npu)**: NVIDIA's Nemotron 3.5 ASR Streaming 0.6B converted to five static OpenVINO graphs that run entirely on the Intel NPU. French, English and mixed speech validated on the exact target machine. About 10 seconds to transcribe 10 minutes of audio.
+- **[handy-core-ultra-7-355-npu](https://github.com/Nassau-1/handy-core-ultra-7-355-npu)**: a Windows fork of Handy with a frozen OpenVINO NPU worker (framed float32 protocol, no silent CPU/GPU fallback, no network path) and Whisper Turbo INT8 NPU as a second engine.
 
-</div>
+## Architecture
 
-<br />
-
-anarlog is an open-source alternative to Granola. It takes notes in your meetings without sending a bot to join the call: it listens to your device audio, can transcribe on your machine, and keeps app data in a local SQLite database.
-
-It is built for people who want AI meeting notes without handing their conversations to someone else's cloud, and for anyone who needs to get a notetaker past a security review with a straight face.
-
-## Why anarlog
-
-- **No bot joins your call.** anarlog captures audio directly on your device. Nothing appears in the participant list, and nothing records from inside the meeting.
-- **Local when you choose it.** On supported Macs, available built-in transcription models run on-device. Local Intelligence providers keep summaries and chat on your computer too.
-- **Your data, in a format you can read.** Sessions, notes, and transcripts live in local SQLite. Recordings and attachments are plain local files. Export Markdown whenever it fits your workflow.
-- **Bring your own AI.** Use a supported hosted provider, your own API key, or an OpenAI-compatible local server such as Ollama, LM Studio, or Unsloth.
-- **Readable source, MIT.** The community application is MIT-licensed. Fork it, audit it, sell it, or build it yourself.
-- **Cloud is opt-in, not required.** Hosted AI, encrypted CloudSync, and sharing exist when you want them. Nothing depends on them.
-- **A front door for your org.** Source-visible enterprise components and commercial deployment options give security and IT teams a real path to yes.
-
-## What runs where
-
-| Part of the workflow         | Where it happens                                                  |
-| ---------------------------- | ----------------------------------------------------------------- |
-| Audio capture and recording  | Your device                                                       |
-| Transcription                | Your device with an on-device model, or the provider you select   |
-| Notes and transcript storage | Local SQLite plus local files                                     |
-| AI summaries and chat        | Your choice: local model, your own API key, or optional hosted AI |
-| Sync and sharing             | Off by default, opt-in encrypted CloudSync                        |
-
-## How AI works
-
-anarlog keeps audio transcription separate from the language model used for summaries and chat. You can change either one without changing the other.
-
-| Stage                                       | App setting       | Anarlog Cloud                                                                                                                                            | Local or bring your own                                                                   |
-| ------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Audio → transcript                          | **Transcription** | Managed **Pro (Cloud)** prefers Soniox 5 for live and batch transcription, with eligible fallbacks based on language and mode. | Soniqo or Apple Speech when available, or your selected transcription provider and model  |
-| Transcript + memo → summary, title, or chat | **Intelligence**  | Managed **Auto** (also shown as Pro (Cloud)) currently uses the latest Claude Sonnet alias through OpenRouter.                                           | Your selected API, subscription, OpenAI-compatible server, or eligible Apple Intelligence |
-
-The active provider and model are always visible under **Settings → Transcription** and **Settings → Intelligence**. Read [Models and providers](https://docs.anarlog.so/models-and-providers) for the current routes, local model list, and privacy boundaries.
-
-## Get started
-
-1. [Download Anarlog](https://anarlog.so/download) for macOS, Windows, or Linux.
-2. Open it and join a meeting. anarlog records on your device and transcribes with the model you selected.
-3. Generate a note, edit it like a document, and export Markdown when you need it.
-4. Optional: connect an LLM provider or a local model in settings for summaries and chat.
-
-Product docs live at [docs.anarlog.so](https://docs.anarlog.so). To build the desktop app or website from source, follow [Local development](#local-development).
-
-## Repository map
-
-| Path               | What lives there                                                                           |
-| ------------------ | ------------------------------------------------------------------------------------------ |
-| `apps/desktop`     | Tauri v2 desktop app: React and TypeScript UI, Rust backend                                |
-| `apps/web`         | anarlog.so website, account portal, and shared-note pages; not the desktop notepad         |
-| `apps/api`         | Optional hosted services for AI, sync, sharing, and integrations                           |
-| `apps/cli`         | Local CLI and MCP server                                                                   |
-| `apps/mobile`      | iOS and Android client, available as a beta through TestFlight and Google Play             |
-| `apps/stripe`      | Billing integration                                                                        |
-| `apps/watch/apple` | watchOS companion source built with the mobile app                                         |
-| `plugins/*`        | Tauri capabilities such as local STT, database access, calendar, export, and notifications |
-| `crates/*`         | Rust libraries for audio capture, transcription, diarization, storage, and services        |
-| `packages/*`       | Shared TypeScript packages for the editor, database, UI, and plugin SDK                    |
-| `supabase/`        | Hosted authentication, sharing, sync, billing, and Cloud API data                          |
-| `skills/anarlog`   | Published agent skill for the CLI and MCP server                                           |
-| `enterprise/`      | Source-visible enterprise components, commercially licensed                                |
-
-## Local development
-
-The local-first desktop app and website start without secrets. Hosted AI, CloudSync, authentication, billing, and connected integrations need their optional local services and configuration.
-
-You need Node.js 22 or later, pnpm 11.1.1, Rust 1.94.0, [process-compose](https://f1bonacc1.github.io/process-compose/installation/) 1.122.0 or later (`brew install process-compose` on macOS), and the [Tauri v2 system dependencies](https://v2.tauri.app/start/prerequisites/). Apple Silicon Macs also need Xcode with its Metal Toolchain component to compile the MLX shader library (Xcode 26 and later: `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -downloadComponent MetalToolchain`); the Command Line Tools alone are not enough. On Debian or Ubuntu, the repository can install the required toolchains and system packages:
-
-```bash
-bash scripts/setup-linux.sh
+```mermaid
+flowchart LR
+    A[anarlog desktop<br/>mic + system audio capture<br/>memo, UI, local SQLite] -->|audio, Deepgram API| B[local STT shim<br/>Deepgram-compatible<br/>localhost only]
+    B -->|PCM16 chunks, max 600 s| C[NPU ASR worker<br/>Nemotron 0.6B OpenVINO<br/>from handy fork]
+    C -->|transcript JSON| B
+    B --> A
+    A -->|transcript + memo| D[local LLM server<br/>Ollama / LM Studio / llama.cpp<br/>OpenAI-compatible endpoint]
+    D -->|summary, title, chat| A
 ```
 
-Install the workspace and start the app you want to work on:
+- **anarlog** is the shell: capture, memo, transcript view, summaries, chat, local storage. Unchanged.
+- **The shim** is the only new code: a small localhost server that speaks Deepgram's API on one side and the NPU worker's protocol on the other. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the exact endpoints and parameters anarlog sends (verified against the upstream source).
+- **The LLM** is any OpenAI-compatible local server. Ollama is the default because it is the simplest, not because it is required. See [docs/MODELS.md](docs/MODELS.md).
 
-```bash
-pnpm install --frozen-lockfile
-pnpm dev:desktop
-# or
-pnpm dev:web
-```
+## What works when
 
-Process Compose builds shared UI first, manages the app processes, and saves logs under `.process-compose/`. Use `pnpm dev` for the combined desktop, web, API, and local Supabase stack after configuring the optional backend.
+| Milestone | Experience | Status |
+| --- | --- | --- |
+| v0 | Record, then full transcript + summary in under a minute after the meeting | Specified, not built |
+| v1 | Quasi-live transcript (30-60 s slices) during the meeting | Designed |
+| v2 | True live transcript (streaming partials, Granola-style) | Designed, see [docs/LIVE-TRANSCRIPTION.md](docs/LIVE-TRANSCRIPTION.md) |
+| v3 | Summary model fine-tuned (QLoRA) on your own meeting-note style | Plan in [docs/MODELS.md](docs/MODELS.md) |
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) for backend setup, process controls, validation commands, code ownership, and the contribution workflow. Ask [DeepWiki](https://deepwiki.com/fastrepl/anarlog) for a code-indexed explanation of a subsystem.
+Full plan and acceptance criteria: [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## Name history
+## Ground rules
 
-**anarlog** started as **Hyprnote**, then briefly used the **char** name.
+- **Fully local means fully local.** The NPU worker has no network path. anarlog chat's web search sends queries to a hosted endpoint, so it stays off for sensitive meetings.
+- **Recordings are kept.** Raw audio and raw transcripts stay on disk, so a better ASR model can reprocess any meeting later.
+- **No silent fallbacks.** If the NPU path fails, the error is shown, never a silent switch to CPU or cloud.
 
-We later split the work into two projects. **[char](https://char.com)** is the team's current productivity app. **anarlog** is this open-source, local-first meeting notetaker.
+## Documentation
 
-This repository is not the current char codebase, and anarlog is not being retired. Its community application stays MIT-licensed, forkable, buildable from source, and built for local notes you control.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): components, the shim specification (exact Deepgram endpoints and parameters anarlog emits), data flow, diarization story.
+- [docs/LIVE-TRANSCRIPTION.md](docs/LIVE-TRANSCRIPTION.md): path from record-then-insert to true live streaming.
+- [docs/MODELS.md](docs/MODELS.md): small open-weight LLM candidates, serving options, and the QLoRA fine-tuning plan.
+- [docs/ROADMAP.md](docs/ROADMAP.md): milestones, acceptance criteria, open questions.
 
-If you came here from Granola, welcome. If you came here from Hyprnote, welcome back.
+## Upstream
 
-Either way, it's yours.
-
-## Contributing
-
-Issues, pull requests, bug reports, and docs fixes are all welcome.
-
-- Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
-- Join the community on [Discord](https://anarlog.so/discord) or [r/anarlog](https://www.reddit.com/r/anarlog/).
-
-Contributions outside `enterprise/` are distributed under the MIT license.
+Forked from [fastrepl/anarlog](https://github.com/fastrepl/anarlog), the privacy-first AI meeting notepad, MIT-licensed. All credit for the application goes to the upstream authors. This fork tracks upstream `main`; the NPU work lives in `docs/` and, once built, in a separate shim repository or a `npu/` directory to keep merges trivial.
 
 ## License
 
-- Community application: [MIT](LICENSE)
-- Enterprise components: [commercial](LICENSE.enterprise)
-- Full boundary: [LICENSING.md](LICENSING.md)
-
-Maintained by [fastrepl](https://github.com/fastrepl).
-
-## Contributors
-
-<a href="https://github.com/fastrepl/anarlog/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=fastrepl/anarlog" alt="Contributors" />
-</a>
+MIT, same as upstream. See [LICENSE](LICENSE).
