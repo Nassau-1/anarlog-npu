@@ -81,3 +81,17 @@ Measure startup time, steady-state latency/RTF, and per-word start error against
 ```
 
 Fixtures and recordings stay outside the repo. Set `ANARLOG_NPU_FIXTURES` to the folder that holds `english-timing.wav/.tsv` and `french-timing.wav/.tsv`. Fixture-dependent tests skip when it is unset.
+
+## Accuracy on real calls (2026-11-27)
+
+50 real business calls (25 FR, 25 EN, 30.6 h, 10-60 min each, a single mixed audio track), compared against the transcripts of the CRM's cloud recorder. That reference is a proxy, not ground truth. The audio and transcripts are private and are not in this repo; only these aggregates are.
+
+| | WER | Sub | Del | Ins | WER without fillers and repeats |
+| --- | --- | --- | --- | --- | --- |
+| All | 20.9% | 8.0% | 9.4% | 3.6% | |
+| French | 23.2% | 9.5% | 7.7% | 6.1% | 20.1% |
+| English | 18.7% | 6.5% | 11.1% | 1.0% | 14.9% |
+
+- Speed: median RTF 0.035, about 2 minutes for a 1-hour call.
+- Deletions don't come from the state reset on silence. On the 3 worst English calls, pooled WER is 25.7% with a 1.2 s reset, 25.3% with 2.0 s and 25.0% with none.
+- Part of the gap is style: the reference keeps fillers ("um", "uh", "euh") and repeated words, and Nemotron drops them. The rest is mostly crosstalk on the mixed track, names and numbers, and spans the reference itself omits. In anarlog, the mic and system audio reach the shim as separate channels, which avoids most crosstalk.
