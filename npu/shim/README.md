@@ -46,6 +46,26 @@ Start the localhost-only (`127.0.0.1`) server:
 
 Point Anarlog's Custom / Deepgram-compatible transcription base URL to `http://127.0.0.1:8765/v1`.
 
+## Autostart (Windows 11)
+
+Register a per-user Windows Scheduled Task (`AnarlogNpuShim`) that launches the shim hidden (`pythonw.exe`) at logon with `ANARLOG_NPU_ENGINE=npu` on `127.0.0.1:8765`, restarts on failure, and writes size-capped rotating logs to `%LOCALAPPDATA%\anarlog-npu-shim\logs\shim.log`:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\install_autostart.ps1
+```
+
+Verify the endpoint is up:
+
+```powershell
+Invoke-WebRequest http://127.0.0.1:8765/health
+```
+
+To remove the scheduled task and generated launcher (add `-PurgeLogs` to also delete logs):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\uninstall_autostart.ps1
+```
+
 ## Test & Timing Benchmark
 
 Run the full test suite:

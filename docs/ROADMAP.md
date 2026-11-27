@@ -2,14 +2,14 @@
 
 ## v0: after-recording pipeline (the walkable path)
 
-- [ ] Shim: batch endpoint `POST /v1/listen` (Deepgram prerecorded shape), chunking at 600 s, PCM16 conversion, NPU worker wiring, Deepgram-style JSON response with per-channel results.
-- [ ] anarlog on Windows, Transcription pointed at the shim, Intelligence pointed at Ollama (Qwen3 8B Q4 to start).
+- [x] Shim: batch endpoint `POST /v1/listen` (Deepgram prerecorded shape), chunking at 600 s, PCM16 conversion, NPU worker wiring, Deepgram-style JSON response with per-channel results.
+- [x] anarlog on Windows (1.4.36, the last Windows build; 2.0 is the GPUI rewrite with no Windows asset yet), Transcription pointed at the shim, Intelligence pointed at Ollama (`qwen3-8b-notes` on the iGPU, see `npu/llm/README.md`). Shim autostart at logon: `npu/shim/tools/install_autostart.ps1`.
 - [ ] End-to-end test: record 10 min of a real meeting, transcript back in under 30 s, summary generated locally.
 - [ ] Acceptance: full pipeline runs with the network cable unplugged (anarlog web search in chat disabled).
 
 ## v1: quasi-live
 
-- [ ] Shim: live WebSocket endpoint, ~20 s slicing (must stay under anarlog's 30 s progress timeout; see `LIVE-TRANSCRIPTION.md`), final message shapes.
+- [x] Shim: live WebSocket endpoint, ~20 s slicing (must stay under anarlog's 30 s progress timeout; see `LIVE-TRANSCRIPTION.md`), final message shapes.
 - [ ] Acceptance: visible transcript during a meeting, lag under 60 s.
 
 ## v2: true live
