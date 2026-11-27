@@ -7,7 +7,8 @@ name = "anarlog-npu-shim"
 version = "0.1.0"
 description = "Local Deepgram-compatible Intel NPU transcription adapter for Anarlog"
 requires-python = ">=3.12"
-dependencies = ["fastapi", "uvicorn[standard]"]
+# imageio-ffmpeg bundles an ffmpeg binary: anarlog uploads MP3 and Windows has no ffmpeg.
+dependencies = ["fastapi", "uvicorn[standard]", "imageio-ffmpeg"]
 
 [project.optional-dependencies]
 npu = ["numpy==2.4.6", "openvino==2026.2.1", "tokenizers==0.22.2"]

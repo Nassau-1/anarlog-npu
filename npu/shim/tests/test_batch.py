@@ -130,6 +130,7 @@ def test_health_is_available_after_startup(batch_client):
     ],
 )
 def test_batch_forwards_resolved_language(monkeypatch, query, expected_lang):
+    monkeypatch.setenv("ANARLOG_NPU_LANGUAGE", "client")
     from anarlog_npu_shim import asr
     from anarlog_npu_shim.app import app
     from fastapi.testclient import TestClient

@@ -440,7 +440,8 @@ def test_invalid_query_params_emit_error_and_close(query):
         assert msg["error_code"] == 400
 
 
-def test_live_uses_stateful_session_and_forwards_language():
+def test_live_uses_stateful_session_and_forwards_language(monkeypatch):
+    monkeypatch.setenv("ANARLOG_NPU_LANGUAGE", "client")
     from anarlog_npu_shim.asr import FakeEngine
 
     engine = FakeEngine()
@@ -472,7 +473,8 @@ def test_live_uses_stateful_session_and_forwards_language():
         ("language=tl", "auto"),
     ],
 )
-def test_live_language_mapping_passes_resolved_language_to_session(query, expected_lang):
+def test_live_language_mapping_passes_resolved_language_to_session(monkeypatch, query, expected_lang):
+    monkeypatch.setenv("ANARLOG_NPU_LANGUAGE", "client")
     opened_languages: list[str] = []
 
     class LanguageStubEngine:

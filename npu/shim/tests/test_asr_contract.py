@@ -84,7 +84,19 @@ def test_engine_rejects_invalid_audio_and_unknown_backend():
         load_engine("cpu")
 
 
-def test_language_resolution_maps_single_multi_and_region_tags():
+def test_language_policy_defaults_to_auto_and_supports_fixed(monkeypatch):
+    prompts = {"auto": 0, "en": 1, "fr": 2}
+    monkeypatch.delenv("ANARLOG_NPU_LANGUAGE", raising=False)
+    # anarlog sends its UI language (e.g. en-GB) even for bilingual meetings.
+    assert resolve_request_language(["en-GB"], [], prompts) == "auto"
+    monkeypatch.setenv("ANARLOG_NPU_LANGUAGE", "fr")
+    assert resolve_request_language(["en-GB"], [], prompts) == "fr"
+    monkeypatch.setenv("ANARLOG_NPU_LANGUAGE", "xx")
+    assert resolve_request_language(["en-GB"], [], prompts) == "auto"
+
+
+def test_language_resolution_maps_single_multi_and_region_tags(monkeypatch):
+    monkeypatch.setenv("ANARLOG_NPU_LANGUAGE", "client")
     prompts = {
         "auto": 101,
         "en": 0,

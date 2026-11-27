@@ -3,6 +3,7 @@
 import io
 import os
 from pathlib import Path
+import shutil
 import subprocess
 from dataclasses import dataclass
 from tempfile import TemporaryDirectory
@@ -63,6 +64,24 @@ def _read_pcm_wav(source, multichannel: bool) -> PcmAudio | None:
         return None
 
 
+def _ffmpeg_executable() -> str:
+    """ANARLOG_NPU_FFMPEG, else ffmpeg on PATH, else the binary bundled by imageio-ffmpeg.
+
+    anarlog uploads recordings as MP3, and a stock Windows install has no ffmpeg, so the
+    bundled binary keeps after-recording transcription working without system installs.
+    """
+    if configured := os.environ.get("ANARLOG_NPU_FFMPEG"):
+        return configured
+    if found := shutil.which("ffmpeg"):
+        return found
+    try:
+        import imageio_ffmpeg
+
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return "ffmpeg"
+
+
 def _decode_with_ffmpeg(
     body: bytes, multichannel: bool, raw_format: tuple[int, int] | None
 ) -> PcmAudio:
@@ -79,7 +98,7 @@ def _decode_with_ffmpeg(
                 wav.writeframes(body)
 
         command = [
-            os.environ.get("ANARLOG_NPU_FFMPEG", "ffmpeg"),
+            _ffmpeg_executable(),
             "-nostdin", "-hide_banner", "-loglevel", "error", "-xerror",
             "-protocol_whitelist", "file", "-format_whitelist", FILE_DEMUXERS,
             "-i", str(source), "-map", "0:a:0", "-map_metadata", "-1",
@@ -89,7 +108,9 @@ def _decode_with_ffmpeg(
             command.extend(["-ac", "1"])
         command.append(str(output))
         try:
-            process = subprocess.run(command, capture_output=True, check=False)
+            # No console window flash when the shim runs hidden under pythonw.
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            process = subprocess.run(command, capture_output=True, check=False, creationflags=flags)
         except OSError as error:
             raise DecoderUnavailable("FFmpeg is required to decode or resample this audio") from error
 

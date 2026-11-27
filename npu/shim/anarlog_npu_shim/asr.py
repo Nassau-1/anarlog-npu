@@ -3,6 +3,7 @@
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 import inspect
+import os
 from threading import Lock
 from typing import Protocol
 
@@ -86,7 +87,24 @@ def resolve_request_language(
     detect_languages: Sequence[str] = (),
     supported: Mapping[str, object] | Iterable[str] | None = None,
 ) -> str:
-    """Map Deepgram/anarlog query language parameters to a single runtime language or 'auto'."""
+    """Map Deepgram/anarlog query language parameters to a single runtime language or 'auto'.
+
+    Policy via ANARLOG_NPU_LANGUAGE:
+      - "auto" (default): ignore the client hint. anarlog sends its UI "spoken language"
+        (e.g. en-GB) even for bilingual meetings, and forcing it makes Nemotron turn French
+        speech into English. The model detects and switches languages on its own.
+      - "client": honour anarlog's language parameters (single language passes through,
+        "multi" or several languages become "auto").
+      - any language code (e.g. "fr"): always use that language.
+    """
+    policy = os.environ.get("ANARLOG_NPU_LANGUAGE", "auto").strip() or "auto"
+    if policy.lower() == "auto":
+        return "auto"
+    if policy.lower() != "client":
+        if supported is not None:
+            resolved = resolve_prompt_language(policy, supported)
+            return resolved or "auto"
+        return policy
     tokens: list[str] = []
     for raw in languages:
         for part in raw.split(","):
