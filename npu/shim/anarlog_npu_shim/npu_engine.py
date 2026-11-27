@@ -21,7 +21,11 @@ _GRAPH_NAMES = "encoder_stream", "subsampler_first", "subsampler_step", "predict
 
 _VAD_FRAME_MS = 20
 _VAD_FRAME_SAMPLES = (SAMPLE_RATE * _VAD_FRAME_MS) // 1000  # 320 samples (20 ms)
-_SILENCE_RESET_SECONDS = 2.0
+# 1.2 s (was 2.0, changed 2026-11-27): after a quick FR<->EN switch the carried state made
+# Nemotron drop the first phrase of the new language. 1.2 s recovers it with equal WER on
+# 38 recordings vs Handy (1.89%) and slightly better meeting WER (7.33% vs 7.55%).
+# Override with ANARLOG_NPU_SILENCE_RESET_SECONDS.
+_SILENCE_RESET_SECONDS = 1.2
 _SILENCE_PRE_SECONDS = 0.42
 _SILENCE_POST_SECONDS = 0.20
 _SILENCE_RMS_THRESHOLD = 20.0
@@ -674,7 +678,9 @@ class NpuEngine:
         self._base_mask = (distance >= 0) & (distance <= left // 4)
         self._k_idx = k
 
-        self._silence_reset_seconds = _SILENCE_RESET_SECONDS
+        self._silence_reset_seconds = float(
+            os.environ.get("ANARLOG_NPU_SILENCE_RESET_SECONDS") or _SILENCE_RESET_SECONDS
+        )
         self._silence_pre_seconds = _SILENCE_PRE_SECONDS
         self._silence_post_seconds = _SILENCE_POST_SECONDS
         self._silence_rms_threshold = _SILENCE_RMS_THRESHOLD
