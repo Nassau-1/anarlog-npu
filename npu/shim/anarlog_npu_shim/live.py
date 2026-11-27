@@ -569,6 +569,11 @@ async def listen_ws(websocket: WebSocket) -> None:
         words_out = list(ch.pending_words)
         ch.pending_words.clear()
         start_sample = ch.emitted_end_sample
+        if words_out:
+            # Safety net: a window never starts after its first word (a word decoded
+            # late can begin before the previous cut).
+            first_word_sample = int(round(float(words_out[0].start) * params.sample_rate))
+            start_sample = min(start_sample, max(0, first_word_sample))
         sample_count = max(0, cut_sample - start_sample)
         ch.emitted_end_sample = cut_sample
         if not words_out:
@@ -636,7 +641,10 @@ async def listen_ws(websocket: WebSocket) -> None:
                                 else:
                                     cut_sample = max(ch.emitted_end_sample, last_word_end)
                             else:
-                                cut_sample = ch.fed_samples
+                                # No hint about the word still being decoded: audio after
+                                # the last completed word may still produce a word, so cut
+                                # there rather than at the end of the fed audio.
+                                cut_sample = max(ch.emitted_end_sample, last_word_end)
                             await emit_session_window(ch, cut_sample)
                         else:
                             ch.emitted_end_sample = ch.fed_samples

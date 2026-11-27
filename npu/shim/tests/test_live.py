@@ -306,6 +306,28 @@ def test_stereo_finalize_sends_both_channels_before_single_marker():
     assert transcripts == {0: "s101 end", 1: "s-202 end"}
 
 
+def test_session_words_never_start_before_their_slice():
+    # A word still being decoded at the cut (FakeSession holds back a partial 0.5 s block)
+    # must not land in the next slice with a start before that slice.
+    from anarlog_npu_shim.asr import FakeEngine
+
+    client = _make_client(FakeEngine(), slice_seconds=1.0)
+    pcm = _pcm16_tone(3.3, amplitude=3000)
+    with client.websocket_connect("/v1/listen?channels=1&sample_rate=16000") as ws:
+        for offset in range(0, len(pcm), 3200):
+            ws.send_bytes(pcm[offset : offset + 3200])
+        ws.send_text('{"type":"CloseStream"}')
+        results, _ = _receive_until_metadata(ws)
+
+    assert results
+    prev_end = 0.0
+    for r in results:
+        assert r["start"] >= prev_end - 1e-6
+        for w in r["channel"]["alternatives"][0]["words"]:
+            assert r["start"] - 1e-6 <= w["start"] <= w["end"] <= r["start"] + r["duration"] + 1e-6
+        prev_end = r["start"] + r["duration"]
+
+
 def test_empty_finalize_returns_from_finalize_ack_without_waiting():
     engine = RecordingStubEngine()
     client = _make_client(engine, slice_seconds=2.0)
