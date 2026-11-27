@@ -21,11 +21,13 @@ Ollama serves the summary, title and chat model on the Intel iGPU (Vulkan), so t
    set OLLAMA_KEEP_ALIVE=30s
    set OLLAMA_MAX_LOADED_MODELS=1
    set OLLAMA_NUM_PARALLEL=1
+   set OLLAMA_ORIGINS=http://tauri.localhost,https://tauri.localhost
    "%LOCALAPPDATA%\Programs\Ollama\ollama.exe" serve
    ```
 
    - Without `OLLAMA_IGPU_ENABLE=1`, Ollama 0.40.18 falls back to 100% CPU on Core Ultra iGPUs, about 18x slower on long prompts.
    - `KEEP_ALIVE=30s` frees the model's ~6.5 GB right after the summary and title instead of holding it for 5 minutes. One loaded model with one request at a time keeps memory predictable during calls.
+   - `OLLAMA_ORIGINS` is required: anarlog's Windows webview sends `Origin: http://tauri.localhost`, which Ollama rejects with 403 by default. The symptom is "No models available" in Settings -> Intelligence. Don't add `tauri://localhost`: it's already allowed by default, and listing it makes `ollama serve` panic.
    - Check with `ollama ps` after a request: `size_vram` should be about 4 GB, and the list should be empty 30 s later.
 
 3. Create the model (this pulls `qwen3.5:4b`, about 3.4 GB):
