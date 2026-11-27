@@ -1,0 +1,63 @@
+# Anarlog NPU STT Shim
+
+Local Deepgram-compatible HTTP/WebSocket transcription adapter backed by Intel NPU OpenVINO inference.
+
+## Engine
+
+The ASR layer (`anarlog_npu_shim.asr` and `anarlog_npu_shim.npu_engine`) exposes a thread-safe `AsrEngine` contract:
+
+- **`load_engine("npu" | "fake")`** selects either the Intel NPU backend (`NpuEngine`) or the deterministic offline test engine (`FakeEngine`).
+- **All five graphs on NPU, no CPU fallback**: `NpuEngine` loads `subsampler_first`, `subsampler_step`, `encoder_stream`, `predictor`, and `joint` from Handy's cached-streaming Nemotron 3.5 ASR 0.6B OpenVINO export (`device="NPU"`) and verifies `EXECUTION_DEVICES` is `NPU` for every graph.
+- **Thread-safe serialization & stateful live sessions**: `NpuEngine.transcribe(pcm16_mono, sample_rate=16000, *, language=None)` and `NpuEngine.open_session(language="auto")` acquire an instance lock during NPU calls so concurrent batch/live callers serialize cleanly while each live channel session retains its own subsampler, encoder KV/conv, and RNNT predictor caches across `~20 s` emission cuts.
+- **Language forwarding**: single supported languages (`fr`, `en`, `en-US`, regional variants mapped to base or prompt codes) pass through to Nemotron's prompt dictionary; `"multi"`, multiple languages, `detect_language`, or unsupported codes fall back to `"auto"`.
+- **Word timestamps from encoder frames**: `NpuEngine` derives the encoder frame stride directly from `metadata.json` and `processor_config.json` (`hop_length * (mel_frames // encoder_frames)` = `160 * 8 = 1280` samples = `80 ms` per frame), maps each emitted Metaspace token piece back to its exact greedy RNNT emission frame, and clamps adjacent word ends to the next word's start so word spans never overlap. No fixed timing offsets are applied.
+- **Inputs over 600 s & long silence resets**: buffers exceeding `max_samples` (9,600,000 samples / 600 s at 16 kHz) are split internally into 600 s chunks with sample-accurate `offset / 16000` word timestamps; all-zero chunks are skipped without invoking the NPU, and low-energy silence runs (`>= 2.0 s` below RMS `20`) reset streaming encoder/RNNT state to avoid silence-cache drift.
+
+### Environment Variables
+
+- `ANARLOG_NPU_ENGINE`: `npu` (default) or `fake`.
+- `ANARLOG_NPU_MODEL_DIR`: override path to the exported Nemotron streaming model directory (defaults to the installed Handy model under `%LOCALAPPDATA%\com.nassau.handy.ultra355npu`).
+- `ANARLOG_NPU_RUNTIME_DIR`: override path to Handy's `experiments/nemotron_npu` runtime directory (`runtime.py`, `stream_runtime.py`, `frontend.py`).
+- `ANARLOG_NPU_CACHE_DIR`: OpenVINO compiled blob cache directory (defaults to `%LOCALAPPDATA%\anarlog-npu-shim\npu-cache`).
+
+## Install
+
+Requires Python 3.12+ on Windows 11 with an Intel Core Ultra NPU (driver >= `32.0.100.5540`) and FFmpeg on `PATH` for non-WAV audio decoding.
+
+```powershell
+cd npu\shim
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -e ".[npu,test]"
+```
+
+For offline/fake-engine development only:
+
+```powershell
+.\.venv\Scripts\python -m pip install -e ".[test]"
+```
+
+## Run
+
+Start the localhost-only (`127.0.0.1`) server:
+
+```powershell
+.\.venv\Scripts\python -m anarlog_npu_shim --port 8765
+```
+
+Point Anarlog's Custom / Deepgram-compatible transcription base URL to `http://127.0.0.1:8765/v1`.
+
+## Test & Timing Benchmark
+
+Run the full test suite:
+
+```powershell
+.\.venv\Scripts\python -m pytest tests
+```
+
+Measure startup time, steady-state latency/RTF, and per-word start error against WAV/TSV fixtures:
+
+```powershell
+.\.venv\Scripts\python tools\measure_timing.py $env:ANARLOG_NPU_FIXTURES --repeat 3
+```
+
+Fixtures and recordings stay outside the repo. Set `ANARLOG_NPU_FIXTURES` to the folder that holds `english-timing.wav/.tsv` and `french-timing.wav/.tsv`. Fixture-dependent tests skip when it is unset.

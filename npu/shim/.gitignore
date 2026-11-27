@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+npu-cache/
+*cache*/
+*.blob
+*.wav
+*.flac
+*.m4a

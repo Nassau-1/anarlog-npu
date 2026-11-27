@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "anarlog-npu-shim"
+version = "0.1.0"
+description = "Local Deepgram-compatible Intel NPU transcription adapter for Anarlog"
+requires-python = ">=3.12"
+dependencies = ["fastapi", "uvicorn[standard]"]
+
+[project.optional-dependencies]
+npu = ["numpy==2.4.6", "openvino==2026.2.1", "tokenizers==0.22.2"]
+test = ["pytest", "httpx"]
+
+[tool.setuptools.packages.find]
+include = ["anarlog_npu_shim*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

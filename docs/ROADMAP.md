@@ -9,7 +9,7 @@
 
 ## v1: quasi-live
 
-- [ ] Shim: live WebSocket endpoint, 30-60 s slicing, interim/final message shapes.
+- [ ] Shim: live WebSocket endpoint, ~20 s slicing (must stay under anarlog's 30 s progress timeout; see `LIVE-TRANSCRIPTION.md`), final message shapes.
 - [ ] Acceptance: visible transcript during a meeting, lag under 60 s.
 
 ## v2: true live
@@ -32,10 +32,10 @@
 - [ ] Evaluate OpenVINO Model Server for NPU/iGPU LLM serving (all-Intel path).
 - [ ] Keep raw audio + raw transcripts of every meeting for future ASR reprocessing.
 
-## Open questions for the dev setup
+## Dev setup questions (resolved 2026-11-26)
 
-1. Shim language: Python (faster to write, matches `runtime.py`) or Rust (matches anarlog/Handy tooling)?
-2. Reuse the frozen Handy NPU worker (framed float32 protocol) or call `runtime.py` directly? Compare cold-start and steady-state cost.
-3. Does anarlog's desktop release on Windows expose the Custom base URL exactly as documented, or does the fork need a UI tweak? Verify in `apps/desktop` settings code.
-4. Where does the shim live: this repo under `npu/shim/` or its own repo?
-5. Word-level timestamps: the NPU runtime currently returns text; how much work is it to expose token timings for accurate seeking?
+1. Shim language: **Python** (FastAPI). Rejected: Rust, which matches the anarlog tooling but is slower to iterate on and offers no benefit while the NPU runtime is Python/OpenVINO.
+2. Worker: **in-process OpenVINO engine** in the shim, built side by side from the Handy runtime code (the installed Handy app is untouched). Warm start 0.75 s, so a separate worker process wasn't needed. Rejected: reusing the frozen Handy worker's framed float32 protocol, which only returns text.
+3. Custom base URL: **exposed as documented**. The `custom` STT provider takes a base URL and a free-text model ID, and anarlog appends `/listen`. No UI change is needed.
+4. Location: **this repo, `npu/shim/`**, so the fork diff stays limited to `docs/` and the shim.
+5. Word timestamps: **real, from encoder frames** (80 ms stride), 0.15-0.55 s late versus the acoustic onset. Good enough for seeking. Word confidence is 0.0 because the exported joint graph outputs argmax IDs only.

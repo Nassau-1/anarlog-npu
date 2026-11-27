@@ -8,15 +8,17 @@ The Nemotron 0.6B NPU model is architecturally a streaming model: streaming enco
 
 So: the neural architecture supports streaming; the serving code does not emit partials yet.
 
-## v1: quasi-live (30-60 s slices)
+## v1: stateful ~20 s finals
 
-The simple intermediate step, no model changes:
+1. Shim accepts anarlog's live WebSocket (`interim_results=true`) and forwards single supported `language` values (falling back to `auto` for `multi`, multi-language lists, or `detect_language`).
+2. Each output channel opens its own `AsrSession` (`engine.open_session`), feeding audio incrementally in 5.12 s streaming encoder groups while keeping subsampler, attention KV/conv, and RNNT predictor caches continuous across slices (resetting on `>= 2.0 s` low-energy silence).
+3. Finalized words are emitted as `is_final` results on ~20 s boundaries, cutting at word boundaries and holding back any still-open word so nothing is lost or duplicated across cuts. No interim results in v1: static interims would not advance anarlog's stream progress.
 
-1. Shim accepts anarlog's live WebSocket (`interim_results=true`).
-2. Buffer incoming frames; every 30-60 s of audio, run a batch inference on the NPU.
-3. Emit completed slices as `is_final` results; optionally emit the in-flight slice as an interim result.
+Why 20 s and not the originally planned 30-60 s (decided 2026-11-26): anarlog reconnects when 30 s pass without transcript progress while audio is active (`TRANSCRIPT_PROGRESS_TIMEOUT` in `crates/listener-core/src/actors/listener/stream.rs`). Slice length plus NPU latency must stay under that. Override with `ANARLOG_NPU_SLICE_SECONDS`.
 
-Properties: transcript appears with 30-60 s lag; NPU is idle most of the time (10 min of audio processes in about 10 s, so a 60 s slice costs about 1 s of NPU time); endpointing is trivial. This may be good enough in practice and decides whether v2 is worth the effort.
+Stop behaviour: on `Finalize`, every channel's remaining audio is sent as normal finals, then exactly one empty `from_finalize: true` result. Native stereo in anarlog expects a single finalize response and stops collecting at the first one, so tagging each channel's flush would drop the second channel's tail.
+
+Measured on the Core Ultra 7 355 NPU (2026-11-26): real-time factor ~0.026, so a 20 s slice costs ~0.5 s of NPU time; warm-cache startup 0.75 s (cold compile ~53 s, once). Word start times come from encoder frames (80 ms stride) and run 0.15-0.55 s late versus the acoustic onset because of RNNT lookahead; no offset is applied.
 
 ## v2: true streaming partials
 
