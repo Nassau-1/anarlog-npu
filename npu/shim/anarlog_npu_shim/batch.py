@@ -10,6 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from .asr import accepts_language_kwarg, resolve_request_language
 from .audio import DecoderUnavailable, InvalidAudio, PcmAudio, SAMPLE_RATE, decode_audio
 from .deepgram_schema import batch_response, batch_word
+from .vocab import VocabularyCorrector
 
 if TYPE_CHECKING:
     from .asr import AsrEngine
@@ -20,7 +21,12 @@ router = APIRouter()
 
 
 def _transcribe(
-    engine: AsrEngine, audio: PcmAudio, diarize: bool, punctuate: bool, language: str
+    engine: AsrEngine,
+    audio: PcmAudio,
+    diarize: bool,
+    punctuate: bool,
+    language: str,
+    corrector: VocabularyCorrector,
 ) -> dict:
     pass_language = accepts_language_kwarg(engine.transcribe)
     alternatives = []
@@ -33,10 +39,14 @@ def _transcribe(
                 transcript = engine.transcribe(chunk, sample_rate=SAMPLE_RATE, language=language)
             else:
                 transcript = engine.transcribe(chunk, sample_rate=SAMPLE_RATE)
-            if text := transcript.text.strip():
+            corrected = corrector.correct_words(transcript.words)
+            text = transcript.text.strip()
+            if corrected != transcript.words:
+                text = " ".join(word.word for word in corrected)
+            if text:
                 texts.append(text)
             offset = start / SAMPLE_RATE
-            words.extend(batch_word(word, offset, channel, diarize, punctuate) for word in transcript.words)
+            words.extend(batch_word(word, offset, channel, diarize, punctuate) for word in corrected)
 
         alternatives.append({
             "transcript": " ".join(texts),
@@ -82,5 +92,6 @@ async def listen(
         supported=getattr(engine, "supported_languages", None),
     )
     return await run_in_threadpool(
-        _transcribe, engine, audio, diarize, punctuate, resolved_language
+        _transcribe, engine, audio, diarize, punctuate, resolved_language,
+        VocabularyCorrector.from_query(request.query_params),
     )

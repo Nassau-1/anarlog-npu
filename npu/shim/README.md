@@ -19,6 +19,9 @@ The ASR layer (`anarlog_npu_shim.asr` and `anarlog_npu_shim.npu_engine`) exposes
 - `ANARLOG_NPU_MODEL_DIR`: override path to the exported Nemotron streaming model directory (defaults to the installed Handy model under `%LOCALAPPDATA%\com.nassau.handy.ultra355npu`).
 - `ANARLOG_NPU_RUNTIME_DIR`: override path to Handy's `experiments/nemotron_npu` runtime directory (`runtime.py`, `stream_runtime.py`, `frontend.py`).
 - `ANARLOG_NPU_CACHE_DIR`: OpenVINO compiled blob cache directory (defaults to `%LOCALAPPDATA%\anarlog-npu-shim\npu-cache`).
+- `ANARLOG_NPU_GLOSSARY`: set to `off` to disable the bundled French/English finance glossary.
+- `ANARLOG_NPU_KEYTERM_THRESHOLD`: maximum fuzzy match score, defaults to `0.18`. Set to `0` for exact keyterm matching only.
+- `ANARLOG_NPU_VOCAB_FILE`: optional path to a local UTF-8 vocabulary file outside the repo, with one term per line. Request terms take precedence over file entries.
 
 ## Install
 
@@ -45,6 +48,8 @@ Start the localhost-only (`127.0.0.1`) server:
 ```
 
 Point Anarlog's Custom / Deepgram-compatible transcription base URL to `http://127.0.0.1:8765/v1`.
+
+The batch and WebSocket listen endpoints accept repeated `keyterm` or `keywords` query parameters. A numeric suffix such as `:2` on a legacy `keywords` value is accepted and does not affect the correction score. The shim corrects the recognized words before sending the response. Request and local terms take precedence over exact finance aliases. Fuzzy matching considers up to three adjacent words and requires a near-exact match for common French and English words. A merged word spans the original first start and last end.
 
 ## Autostart (Windows 11)
 

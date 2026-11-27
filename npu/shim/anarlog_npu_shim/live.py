@@ -15,7 +15,8 @@ from uuid import uuid4
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from .asr import accepts_language_kwarg, resolve_request_language
+from .asr import Word, accepts_language_kwarg, resolve_request_language
+from .vocab import VocabularyCorrector
 
 SAMPLE_RATE = 16_000
 SAMPLE_BYTES = 2
@@ -34,16 +35,9 @@ LOW_ENERGY_ABS_FLOOR = 100.0
 router = APIRouter()
 
 
-class WordLike(Protocol):
-    word: str
-    start: float
-    end: float
-    confidence: float
-
-
 class TranscriptLike(Protocol):
     text: str
-    words: list[WordLike]
+    words: list[Word]
     duration: float
 
 
@@ -55,7 +49,7 @@ class AsrEngine(Protocol):
 @dataclass(frozen=True)
 class _WordsTranscript:
     text: str
-    words: list[WordLike]
+    words: list[Word]
     duration: float
 
 
@@ -76,6 +70,7 @@ class LiveParams:
     slice_seconds: float
     search_window_seconds: float
     stop_deadline_seconds: float
+    corrector: VocabularyCorrector
 
 
 @dataclass
@@ -96,7 +91,7 @@ class _ChannelState:
     total_samples: int = 0
     fed_samples: int = 0
     emitted_end_sample: int = 0
-    pending_words: list[WordLike] = field(default_factory=list)
+    pending_words: list[Word] = field(default_factory=list)
     queue: asyncio.Queue[_QueueItem | None] = field(default_factory=asyncio.Queue)
 
 
@@ -221,6 +216,7 @@ def _parse_live_params(websocket: WebSocket, *, supported_languages: Any = None)
         slice_seconds=slice_seconds,
         search_window_seconds=search_window_seconds,
         stop_deadline_seconds=stop_deadline_seconds,
+        corrector=VocabularyCorrector.from_query(qp),
     )
 
 
@@ -352,9 +348,12 @@ def _build_results_payload(
     text = transcript.text.strip()
     primary_language = params.languages[0] if len(params.languages) == 1 else None
 
-    if transcript.words:
+    corrected = params.corrector.correct_words(transcript.words)
+    if corrected != transcript.words:
+        text = " ".join(word.word for word in corrected)
+    if corrected:
         words_out = []
-        for word in transcript.words:
+        for word in corrected:
             w_start = offset + float(word.start)
             w_end = max(w_start, offset + float(word.end))
             words_out.append(
